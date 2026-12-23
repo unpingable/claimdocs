@@ -35,6 +35,38 @@ def codes(root):
     return {c for c, _, _ in rep.errors}
 
 
+def check_unreadable_body():
+    import shutil
+    import tempfile
+
+    good = "def f(x):\n    return policy.verdict(x)\n"
+    pinned = '    body_sha256: "%s"\n' % hash_body(extract_symbol_body(good, "def f"))
+    cases = [
+        ("intact", good, pinned, set()),
+        ("no longer parses", good + "def broken(:\n", pinned, {"BASIS_BODY_UNREADABLE"}),
+        ("only mentioned", "# def f was here\n", pinned, {"BASIS_BODY_UNREADABLE"}),
+        ("never hashed", good + "def broken(:\n", "", set()),
+    ]
+    ok = True
+    for name, source, sha, want in cases:
+        with tempfile.TemporaryDirectory() as root:
+            shutil.copytree(os.path.join(FIX, "pass"), root, dirs_exist_ok=True)
+            with open(os.path.join(root, "m.py"), "w") as fh:
+                fh.write(source)
+            with open(os.path.join(root, "cases", "body.yaml"), "w") as fh:
+                fh.write("receipts_inline:\n  - id: r-body\n    kind: %s\n    retrieved: %s\n"
+                         "    path: m.py\n    symbol: def f\n%s" % ("code", TODAY, sha))
+            rep = Report()
+            lint(root, load_vocabulary(os.path.join(root, "claimdocs.yml")), rep, TODAY,
+                 verify=True, repos={"default": root})
+            got = {c for c, loc, _ in rep.errors if "r-body" in loc}
+        if got != want:
+            ok = False; print(f"FAIL: pinned body, {name}: expected {sorted(want)}, got {sorted(got)}")
+    if ok:
+        print("ok: a pinned body that cannot be read any more is an error")
+    return ok
+
+
 def main():
     ok = True
 
@@ -64,6 +96,9 @@ def main():
         print("ok: body-hash forgives reflow, catches hollowing")
     else:
         ok = False; print(f"FAIL: body-hash semantics wrong (a==b:{ha==hb}, a!=c:{ha!=hc})")
+
+    # a body hashed at admission that can no longer be extracted is an error, not "unhashable"
+    ok = check_unreadable_body() and ok
 
     # firewall (behavioral): a vocab pack is DATA, never code. config.py calls itself
     # "the firewall"; this pins it. Under yaml.load the tag below would execute os.system

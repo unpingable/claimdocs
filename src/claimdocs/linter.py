@@ -147,6 +147,10 @@ def lint(root, vocab: Vocabulary, report: Report, today: str,
                 admitted = rec.get("body_sha256")
                 if st.body_hash is None:
                     n_unhashable += 1
+                    if admitted is not None:
+                        report.error("BASIS_BODY_UNREADABLE", rloc,
+                                     f"a body was hashed at admission but {rec['path']!r} no longer yields one "
+                                     "(it does not parse, or the symbol is no longer a definition)")
                 elif admitted is None:
                     n_unhashable += 1
                     report.warn("BASIS_UNADMITTED_BODY", rloc,

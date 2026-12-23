@@ -57,7 +57,7 @@ def extract_symbol_body(source: str, symbol: str) -> str | None:
         return None
     try:
         tree = ast.parse(source)
-    except SyntaxError:
+    except (SyntaxError, ValueError):  # ValueError: null bytes, before Python 3.12
         return None
     want = (ast.FunctionDef, ast.AsyncFunctionDef) if kind == "function" else (ast.ClassDef,)
     for node in ast.walk(tree):
